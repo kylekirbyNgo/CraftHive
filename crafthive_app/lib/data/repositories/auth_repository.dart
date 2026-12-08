@@ -190,14 +190,29 @@ class SupabaseAuthRepository implements AuthRepository {
 
   @override
   Future<void> logIn(String usernameOrEmail, String password) => guard(() async {
-        var email = usernameOrEmail.trim().toLowerCase();
-        if (!email.contains('@')) {
-          // Username: look up the linked email first, then sign in with it.
-          final found = await _db.rpc<String?>('email_for_username', params: {'p_username': email});
-          if (found == null) throw const AppFailure(wrongLoginMessage);
-          email = found;
+        final input = usernameOrEmail.trim().toLowerCase();
+        if (input.contains('@')) {
+          await _db.auth.signInWithPassword(email: input, password: password);
+          return;
         }
-        await _db.auth.signInWithPassword(email: email, password: password);
+        // Username: the username-login Edge Function looks up the email on the server
+        // and signs in there, so the app never learns anyone's email address
+        // (database/16_security_fixes.sql closed the old email_for_username lookup).
+        try {
+          final res = await _db.functions.invoke('username-login', body: {'username': input, 'password': password});
+          final refreshToken = (res.data as Map?)?['refresh_token'] as String?;
+          if (refreshToken == null) throw const AppFailure(serverMessage);
+          await _db.auth.setSession(refreshToken);
+        } on FunctionException catch (e) {
+          // Same codes as Supabase Auth (invalid_credentials, email_not_confirmed, over_…),
+          // so guard() shows the usual messages.
+          final details = e.details is Map ? e.details as Map : const {};
+          throw AuthException(
+            (details['message'] as String?) ?? 'Invalid login credentials',
+            statusCode: '${e.status}',
+            code: (details['code'] as String?) ?? 'invalid_credentials',
+          );
+        }
       });
 
   @override

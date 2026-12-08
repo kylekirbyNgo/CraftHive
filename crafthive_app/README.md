@@ -2,7 +2,19 @@
 
 CraftHive is an Android marketplace for handmade and custom-made products. One account can both buy and sell.
 
-This is the **Milestone 2 build**: the user interface. Every screen from the Milestone 1 design is implemented and can be navigated. The screens run on sample data (`lib/data/mock_data.dart`). Supabase (PostgreSQL) and Firebase are connected in Milestone 3.
+Buyers browse and order handmade items, send custom-order requests and pay sellers by **GCash or bank transfer**, uploading the receipt as proof. Sellers run a store, quote custom work and confirm payments. CraftHive admins review Verified Maker applications and disputes.
+
+## How it fits together
+
+| Part | What it does | Where |
+| --- | --- | --- |
+| Flutter app | Android app (also runs in Chrome) | `crafthive_app/` |
+| PostgreSQL on Supabase | Accounts, stores, listings, orders, payments, quotes, reviews, disputes; row-level security on every table | `database/01`–`16` |
+| CraftHive REST API | `/api/v1/...` endpoints the app uses for catalog, stores, products, orders, payments, custom requests, quotes and reviews | `supabase/functions/api`, see `../API_GUIDE.md` |
+| Other Edge Functions | `scan-receipt` (OCR.space), `firebase-bridge` (chat and notifications), `username-login`, `admin-accounts`, `purge-private-files` | `supabase/functions/` |
+| Firebase | Chat, notifications, online status, saved items, recent searches | `firebase/` rules |
+
+Keys: the Supabase **anon** key and the Firebase **web API key** in `lib/core/config/` are public by design (security comes from the database and Firebase rules). Secret keys (service role, OCR.space, Firebase service account) are only in Supabase → Edge Functions → Secrets, never in this repository.
 
 ## Run it
 
@@ -19,12 +31,14 @@ powershell -ExecutionPolicy Bypass -File .\setup.ps1     # Windows
 
 ```bash
 flutter run                  # on a connected phone or emulator
-flutter test                 # widget test: log in, then switch tabs
+flutter test                 # unit and widget tests in test/
 flutter build apk --release  # APK at build/app/outputs/flutter-apk/app-release.apk
 flutter run -d chrome        # optional: run in the browser
 ```
 
-**Demo login:** any username (for example `ana.makes`) with any password of 8 or more characters (for example `craftlover8`). Signing up also works and logs you in.
+**Accounts:** sign up in the app, then log in with your username or email. Username log-in goes through the `username-login` Edge Function, so the app never sees other people's email addresses. Admin accounts are made in the Supabase dashboard (see *Admin accounts and dashboard*).
+
+Do **not** run `database/03_seed.sql` on the live project: its test accounts share a password that is written in this public repository.
 
 ## Orders and custom orders (Milestone 3)
 
@@ -84,8 +98,10 @@ lib/
     utils/format.dart           peso, date and time formatting
   data/
     models.dart                 Product, Seller, ChatThread, Order, …
-    mock_data.dart              sample content (replaced by Supabase/Firebase in M3)
+    api/api_client.dart         HTTP client for the CraftHive REST API (/api/v1)
+    repositories/               one file per area: auth, catalog, listing, order, custom order, chat, …
     providers.dart              Riverpod state: auth, catalog, saved, chats, orders, …
+    mock_data.dart              sample data for the tests and for running without Firebase
   shared/widgets/
     craft_icon*.dart            stroke icons from the mock-ups (flutter_svg)
     common.dart                 buttons, fields, chips, status pills, avatars, empty states
@@ -95,12 +111,12 @@ lib/
                                 messages, selling, store, orders, saved, notifications)
 assets/
   images/logo.png               CraftHive logo
-test/widget_test.dart
+test/                         unit and widget tests
 ```
 
 ## Packages
 
-`flutter_riverpod` (state), `go_router` (navigation), `flutter_svg` (icons) and `google_fonts` (Plus Jakarta Sans).
+`flutter_riverpod` (state), `go_router` (navigation), `supabase_flutter` (database, login, storage), `http` (CraftHive REST API), the Firebase packages (chat, notifications, presence), `image_picker`, `image` and `crypto` (receipt photos and their hashes), `share_plus` and `app_links` (sharing), `flutter_svg` and `google_fonts` (icons and Plus Jakarta Sans).
 
 ## Search
 
@@ -128,7 +144,7 @@ Makers apply from **My store → Verified Maker**; CraftHive admins review them 
   it, 2–6 photos of their work, and consent under the Data Privacy Act of 2012. Files go to
   `private-files/{user_id}/verification/` (only the maker and admins can open them).
 - **Review** (`lib/features/admin/admin_verification_screen.dart`): log in with an admin account
-  (a row in the `admin` table, e.g. the one in `03_seed.sql`). Admins land on *Maker verification*
+  (a row in the `admin` table, see *Admin accounts and dashboard*). Admins land on *Maker verification*
   (Waiting / Reviewed), open an application to see the ID and work photos, then **Approve** or
   **Not approved** with a reason the maker sees. Buyers and makers cannot open these screens.
 - **Badge:** approved stores show the Verified Maker badge on the store card, product page and
@@ -140,15 +156,12 @@ Makers apply from **My store → Verified Maker**; CraftHive admins review them 
 
 1. Run `database/11_verified_maker.sql` in Supabase → SQL Editor. It adds the review functions and
    the deletion queue, and stops makers from changing their own verification status.
-2. Deploy the deletion job (needs the Supabase CLI):
-   ```
-   supabase functions deploy purge-private-files --no-verify-jwt
-   supabase secrets set CRON_SECRET=<a long random value>
-   ```
-3. Schedule it daily: enable `pg_net` (pg_cron is on since 08), add the Vault secrets `project_url` and
-   `purge_cron_secret`, then run the `cron.schedule(...)` block at the end of `11_verified_maker.sql`.
+2. Deploy the deletion function with JWT verification off:
+   `supabase functions deploy purge-private-files --no-verify-jwt`
+3. Run `database/16_security_fixes.sql`. It creates the job's secret in Vault and schedules the
+   deletion every day at 3:15 AM Philippine time. No function secret has to be set by hand.
 
-Until step 2–3 are done, IDs are queued for deletion but not yet deleted.
+All three are done on the live project (December 2026).
 
 ## Disputes (Report a problem)
 
@@ -194,7 +207,14 @@ CraftHive staff sign in with the same Log in screen. Staff accounts live in the 
 **Setup:** run `database/13_admin_dashboard.sql`, then deploy the function:
 `supabase functions deploy admin-accounts`. Add `ph.crafthive.app://reset-password` to
 Authentication → URL Configuration → Redirect URLs, the same link that Forgot password uses.
-The first superadmin comes from `03_seed.sql` (or insert one row into `admin` in the SQL editor).
+To make the first superadmin: Authentication → Users → **Add user** (email, password, Auto Confirm), then in the SQL editor:
+
+```sql
+insert into public.admin (auth_uid, first_name, last_name, email, role)
+select id, 'First', 'Last', lower(email), 'superadmin' from auth.users where lower(email) = 'staff@example.com';
+```
+
+Staff log in with their **email**.
 
 ## Reports (Milestone II, Information Needs)
 

@@ -6,22 +6,29 @@
 // them purged so the database forgets the ID path.
 //
 // Deploy:  supabase functions deploy purge-private-files --no-verify-jwt
-// Secret:  supabase secrets set CRON_SECRET=<long random value>
-// Run daily with the pg_cron schedule at the end of 11_verified_maker.sql.
+// Runs daily from the pg_cron job in database/16_security_fixes.sql, which also
+// creates the secret it sends (in Vault). No function secret needs to be set.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const BUCKET = "private-files";
 const BATCH = 100;
 
 Deno.serve(async (req) => {
-  const secret = Deno.env.get("CRON_SECRET");
-  if (!secret || req.headers.get("x-cron-secret") !== secret) {
-    return new Response("Forbidden", { status: 403 });
-  }
-
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
     auth: { persistSession: false },
   });
+
+  // Only the daily job may run this. It sends the secret kept in Vault
+  // (database/16_security_fixes.sql); a CRON_SECRET function secret also works.
+  const given = req.headers.get("x-cron-secret") ?? "";
+  const envSecret = Deno.env.get("CRON_SECRET");
+  let allowed = false;
+  if (given && envSecret) allowed = given === envSecret;
+  else if (given) {
+    const { data } = await db.rpc("purge_secret_matches", { p_secret: given });
+    allowed = data === true;
+  }
+  if (!allowed) return new Response("Forbidden", { status: 403 });
 
   const { data: due, error } = await db.rpc("due_private_files", { p_limit: 500 });
   if (error) return Response.json({ error: error.message }, { status: 500 });

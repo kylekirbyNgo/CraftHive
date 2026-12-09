@@ -207,7 +207,7 @@ class _Facts extends StatelessWidget {
         const Divider(),
         row(CraftIcons.truck, 'Delivery or meet-up', 'Arrange in chat'),
         const Divider(),
-        row(CraftIcons.wallet, 'Payment', 'GCash, bank, cash'),
+        row(CraftIcons.wallet, 'Payment', 'GCash or bank transfer'),
       ]),
     );
   }

@@ -14,3 +14,10 @@ android/local.properties
 android/key.properties
 **/GeneratedPluginRegistrant.*
 .DS_Store
+
+# Local deploy and secret files (never commit)
+.firebase/
+.env
+.env.*
+*.jks
+*.keystore

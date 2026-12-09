@@ -1,0 +1,23 @@
+# Flutter / Dart
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+*.iml
+.idea/
+.vscode/
+android/.gradle/
+android/local.properties
+android/key.properties
+**/GeneratedPluginRegistrant.*
+.DS_Store
+
+# Local deploy and secret files (never commit)
+.firebase/
+.env
+.env.*
+*.jks
+*.keystore

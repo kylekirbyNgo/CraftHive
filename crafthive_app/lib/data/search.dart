@@ -134,14 +134,18 @@ class _Doc {
   _Doc(Product p) {
     final t = Fuzzy.words(p.title);
     // "handcarved" should find "Hand-carved": also try neighbouring title words joined.
-    title = {...t, for (var i = 0; i + 1 < t.length; i++) t[i] + t[i + 1]}.toList();
+    title = {..._content(t), for (var i = 0; i + 1 < t.length; i++) t[i] + t[i + 1]}.toList();
     titleText = t.join(' ');
-    body = {...Fuzzy.words(p.description), for (final o in p.customOptions) ...Fuzzy.words(o)}.toList();
+    body = {..._content(Fuzzy.words(p.description)), for (final o in p.customOptions) ..._content(Fuzzy.words(o))}.toList();
   }
   late final List<String> title;
   late final String titleText;
   late final List<String> body;
 }
+
+/// A listing's words without little words like "and" or "with", which typos
+/// would otherwise match ("wish" → "with").
+Iterable<String> _content(List<String> words) => words.where((w) => !Fuzzy.isStopWord(w));
 
 final _docs = Expando<_Doc>('search words');
 _Doc _docFor(Product p) => _docs[p] ??= _Doc(p);
@@ -166,32 +170,45 @@ class _Scorer {
   }
 }
 
-double _score(List<_Scorer> scorers, String phrase, _Doc doc, List<String> tags) {
-  if (scorers.isEmpty) return 1;
+/// How many query words a listing matches, and how well: roughly 0..1.5
+/// (higher = better; words that match nothing count as 0).
+({int matched, double score}) _score(List<_Scorer> scorers, String phrase, _Doc doc, List<String> tags) {
+  if (scorers.isEmpty) return (matched: 0, score: 1);
   var total = 0.0;
+  var matched = 0;
   for (final s in scorers) {
     var best = s.best(doc.title) * _wTitle;
     if (best < _wTag) best = _max(best, s.best(tags) * _wTag);
     if (best < _wBody) best = _max(best, s.best(doc.body) * _wBody);
-    if (best == 0) return 0;
+    if (best > 0) matched++;
     total += best;
   }
   var score = total / scorers.length;
   if (phrase.length >= 3 && doc.titleText.contains(phrase)) score += 0.5;
-  return score;
+  return (matched: matched, score: score);
 }
 
 /// 0 when some query word matches nothing, else roughly 0..1.5 (higher = better).
 double matchScore(List<String> queryWords, String normalizedQuery, {required String title, String seller = '', String category = '', String description = '', List<String> options = const []}) {
   final doc = _Doc(Product(id: '', title: title, sellerId: '', categoryId: '', price: 0, description: description, customOptions: options));
-  return _score([for (final q in queryWords) _Scorer(q)], normalizedQuery, doc, [...Fuzzy.words(seller), ...Fuzzy.words(category)]);
+  final r = _score([for (final q in queryWords) _Scorer(q)], normalizedQuery, doc, [..._content(Fuzzy.words(seller)), ..._content(Fuzzy.words(category))]);
+  return r.matched == queryWords.length ? r.score : 0;
 }
 
 double _max(double a, double b) => a > b ? a : b;
 
-typedef _Hit = ({Product p, double score, double? km, int order});
+typedef _Hit = ({Product p, double score, int matched, double? km, int order});
 
-List<Product> searchProducts(List<Product> all, List<Seller> sellers, SearchFilters f, {List<Category> categories = const [], DateTime? today}) {
+/// What a search found. [closest] is true when no listing matches every word
+/// of the query ("crochet keychain for mom"): the listings that match the most
+/// words are shown instead, and the screen says so.
+typedef SearchOutcome = ({List<Product> items, bool closest});
+
+/// The listings a buyer sees for [f], best first (see [searchCatalog]).
+List<Product> searchProducts(List<Product> all, List<Seller> sellers, SearchFilters f, {List<Category> categories = const [], DateTime? today}) =>
+    searchCatalog(all, sellers, f, categories: categories, today: today).items;
+
+SearchOutcome searchCatalog(List<Product> all, List<Seller> sellers, SearchFilters f, {List<Category> categories = const [], DateTime? today}) {
   final words = Fuzzy.queryWords(f.query);
   final phrase = Fuzzy.normalize(f.query);
   final scorers = [for (final q in words) _Scorer(q)];
@@ -200,7 +217,7 @@ List<Product> searchProducts(List<Product> all, List<Seller> sellers, SearchFilt
   // Store and category words, split once per search.
   final tagCache = <String, List<String>>{};
   List<String> tagsFor(Product p, Seller? s) => tagCache['${p.sellerId}|${p.categoryId}'] ??=
-      {...Fuzzy.words(s?.name ?? ''), ...Fuzzy.words(categoryName[p.categoryId] ?? '')}.toList();
+      {..._content(Fuzzy.words(s?.name ?? '')), ..._content(Fuzzy.words(categoryName[p.categoryId] ?? ''))}.toList();
   final here = f.nearCity == null ? null : Geo.cityCoords(f.nearCity!);
   final neededBy = f.neededBy == null ? null : DateTime(f.neededBy!.year, f.neededBy!.month, f.neededBy!.day);
 
@@ -224,9 +241,25 @@ List<Product> searchProducts(List<Product> all, List<Seller> sellers, SearchFilt
       if (arrives == null || arrives.isAfter(neededBy)) continue;
     }
 
-    final score = scorers.isEmpty ? 1.0 : _score(scorers, phrase, _docFor(p), tagsFor(p, seller));
-    if (score == 0) continue;
-    hits.add((p: p, score: score, km: km, order: i));
+    if (scorers.isEmpty) {
+      hits.add((p: p, score: 1.0, matched: 0, km: km, order: i));
+      continue;
+    }
+    final r = _score(scorers, phrase, _docFor(p), tagsFor(p, seller));
+    if (r.matched == 0) continue;
+    hits.add((p: p, score: r.score, matched: r.matched, km: km, order: i));
+  }
+
+  // Listings that match every word. If there are none, the ones that match the
+  // most words, so one extra word ("for mom") does not empty the screen.
+  var closest = false;
+  if (scorers.isNotEmpty && hits.isNotEmpty) {
+    var top = 0;
+    for (final h in hits) {
+      if (h.matched > top) top = h.matched;
+    }
+    closest = top < scorers.length;
+    hits.retainWhere((h) => h.matched == top);
   }
 
   int byOrder(_Hit a, _Hit b) => a.order.compareTo(b.order);
@@ -245,5 +278,5 @@ List<Product> searchProducts(List<Product> all, List<Seller> sellers, SearchFilt
     case SortBy.relevance:
       if (words.isNotEmpty) hits.sort((a, b) => a.score != b.score ? b.score.compareTo(a.score) : byOrder(a, b));
   }
-  return [for (final h in hits) h.p];
+  return (items: [for (final h in hits) h.p], closest: closest);
 }

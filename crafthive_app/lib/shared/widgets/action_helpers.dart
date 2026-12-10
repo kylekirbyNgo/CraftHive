@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:image_picker/image_picker.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
@@ -10,29 +9,8 @@ import '../../data/providers.dart';
 import 'common.dart';
 import 'craft_icon.dart';
 
-const _maxPhotoBytes = 5 * 1024 * 1024;
-
-/// Picks one photo from the gallery (a receipt screenshot, reference photo or profile photo).
-/// The picker shrinks it to [maxSide] pixels first; files over 5 MB are refused like listing photos.
-Future<PickedImage?> pickOnePhoto(BuildContext context, {double maxSide = 1600}) async {
-  try {
-    final f = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: maxSide, maxHeight: maxSide, imageQuality: 85);
-    if (f == null) return null;
-    final bytes = await f.readAsBytes();
-    if (bytes.lengthInBytes > _maxPhotoBytes) {
-      if (context.mounted) showMessage(context, 'That photo is over 5 MB. Choose a smaller one.');
-      return null;
-    }
-    return PickedImage(bytes: bytes, fileName: f.name);
-  } catch (e) {
-    debugPrint('CraftHive: photo picker failed: $e');
-    if (context.mounted) showMessage(context, "We couldn't open your photos. Allow CraftHive to use your photos, then try again.");
-    return null;
-  }
-}
-
-/// The photo picker, swappable in tests (the system picker cannot run there).
-final photoPickerProvider = Provider<Future<PickedImage?> Function(BuildContext)>((ref) => pickOnePhoto);
+// Camera and gallery photos (pickOnePhoto, PhotoRequest, photoPickerProvider).
+export 'photo_picker.dart';
 
 /// Runs a save and shows the error message if it fails. Returns true when it worked.
 Future<bool> runWithMessage(BuildContext context, Future<void> Function() action, {String? success}) async {

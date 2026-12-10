@@ -9,7 +9,7 @@ Buyers browse and order handmade items, send custom-order requests and pay selle
 | Part | What it does | Where |
 | --- | --- | --- |
 | Flutter app | Android app (also runs in Chrome) | `crafthive_app/` |
-| PostgreSQL on Supabase | Accounts, stores, listings, orders, payments, quotes, reviews, disputes; row-level security on every table | `database/01`–`16` |
+| PostgreSQL on Supabase | Accounts, stores, listings, orders, payments, quotes, reviews, disputes; row-level security on every table | `database/01`–`17` |
 | CraftHive REST API | `/api/v1/...` endpoints the app uses for catalog, stores, products, orders, payments, custom requests, quotes and reviews | `supabase/functions/api`, see `../API_GUIDE.md` |
 | Other Edge Functions | `scan-receipt` (OCR.space), `firebase-bridge` (chat and notifications), `username-login`, `admin-accounts`, `purge-private-files` | `supabase/functions/` |
 | Firebase | Chat, notifications, online status, saved items, recent searches | `firebase/` rules |
@@ -105,6 +105,7 @@ lib/
   shared/widgets/
     craft_icon*.dart            stroke icons from the mock-ups (flutter_svg)
     common.dart                 buttons, fields, chips, status pills, avatars, empty states
+    photo_picker.dart           "Take a photo / Choose from gallery" for every photo in the app
     product_widgets.dart        product cards, grid, photo placeholder, seller strip
     main_shell.dart             bottom navigation bar with the centre Sell button
   features/                     one folder per module (auth, home, product, custom_order,
@@ -118,14 +119,35 @@ test/                         unit and widget tests
 
 `flutter_riverpod` (state), `go_router` (navigation), `supabase_flutter` (database, login, storage), `http` (CraftHive REST API), the Firebase packages (chat, notifications, presence), `image_picker`, `image` and `crypto` (receipt photos and their hashes), `share_plus` and `app_links` (sharing), `flutter_svg` and `google_fonts` (icons and Plus Jakarta Sans).
 
+## Photos (camera and gallery)
+
+Every place that takes a photo asks **Take a photo** or **Choose from gallery**
+(`lib/shared/widgets/photo_picker.dart`): profile photo, listing photos, Verified Maker ID and
+work photos, dispute evidence, chat photos, custom order reference photo and payment receipts.
+
+- Each use has a `PhotoRequest` preset: the profile photo opens the **front camera** and is shrunk
+  to 600 px; the ID photo opens the back camera with a tip about corners and glare; payment receipts
+  list the gallery first (they are usually GCash or bank screenshots). Photos are shrunk to 1600 px
+  and refused over 5 MB.
+- The phone's own camera app takes the photo, so CraftHive needs **no CAMERA permission**. The
+  manifest lists the camera intent under `<queries>` (Android 11+); `setup.ps1` / `setup.sh` add it.
+- If Android closes CraftHive while the camera is open (low memory), the photo is recovered at the
+  next start (`recoverLostPhoto()` in `main.dart`) and offered as **Use the photo you just took**.
+- Tests swap the picker through `photoPickerProvider` (see `test/photo_picker_test.dart`).
+
 ## Search
 
 Search lives in `lib/data/search.dart` (matching and filters) and `lib/features/home/search_screen.dart` (UI).
 
 - **Typo-tolerant matching** (`lib/core/utils/fuzzy.dart`): every word of the query has to match the
-  title, store, category, description or custom options, either exactly, as the start of a word
-  ("bouq"), inside a longer word, or with a few typos ("boquet", "candel", "keychian"). Words of 3
-  letters or fewer must match exactly. "Best match" ranks title matches first.
+  title, store, category, description or custom options, either exactly, as singular or plural
+  ("candles"), as the start of a word ("bouq", or "boqu" with a typo while typing), inside a longer
+  word, or with a few typos ("boquet", "candel", "keychian"). Words of 3 letters or fewer must match
+  exactly, typos never match little words like "and", and in words of up to 5 letters the first
+  letter must be right. A lone letter is ignored, so "t-shirt" finds shirts. "Best match" ranks
+  title matches first.
+- **Closest matches:** when no listing matches every word ("crochet keychain for my mom"), the
+  listings matching the most words are shown with a note, instead of an empty screen.
 - **Filters:** category, maximum price, accepts custom orders, in stock, **distance from your city**
   (10–300 km) and **delivered by** a date. "Nearest" sorting appears once a city is set; the city
   starts from the one on your profile.
@@ -149,8 +171,11 @@ Makers apply from **My store → Verified Maker**; CraftHive admins review them 
   **Not approved** with a reason the maker sees. Buyers and makers cannot open these screens.
 - **Badge:** approved stores show the Verified Maker badge on the store card, product page and
   product cards.
-- **ID deletion (RA 10173):** the ID photo is deleted **30 days after the decision**; files replaced
-  by a new submission are deleted the next day the job runs. The app shows the maker the deletion date.
+- **ID deletion (RA 10173):** the ID photo is deleted on `seller.id_purge_date`, **30 days after the
+  decision**. Replaced or removed ID and work photos, the photos of a deleted account and uploads
+  that were never sent are deleted the next night. A trigger keeps the deletion queue in step with
+  the seller table, so the date the maker and admins see is always the date it is deleted
+  (`database/17_id_purge_automation.sql`). Each run is recorded in `private_file_purge_run`.
 
 **Setup (once):**
 
@@ -160,8 +185,11 @@ Makers apply from **My store → Verified Maker**; CraftHive admins review them 
    `supabase functions deploy purge-private-files --no-verify-jwt`
 3. Run `database/16_security_fixes.sql`. It creates the job's secret in Vault and schedules the
    deletion every day at 3:15 AM Philippine time. No function secret has to be set by hand.
+4. Run `database/17_id_purge_automation.sql`, then deploy the function again (step 2). It adds the
+   triggers that keep the queue in step with `seller.id_purge_date`, a repair job at 3:05 AM, and
+   the run log. It also catches up at once: IDs whose date has passed go in the next run.
 
-All three are done on the live project (December 2026).
+Steps 1–3 are done on the live project (December 2026).
 
 ## Disputes (Report a problem)
 

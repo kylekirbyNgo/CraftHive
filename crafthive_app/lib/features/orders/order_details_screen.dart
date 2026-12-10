@@ -334,7 +334,7 @@ class _ProofSheetState extends State<_ProofSheet> {
   static String _plain(String s) => s.replaceAll(RegExp(r'\s'), '').toUpperCase();
 
   Future<void> _pick() async {
-    final photo = await pickOnePhoto(context);
+    final photo = await pickOnePhoto(context, request: PhotoRequest.receipt);
     if (photo == null || !mounted) return;
     setState(() {
       _photo = photo;
@@ -402,9 +402,9 @@ class _ProofSheetState extends State<_ProofSheet> {
     final amount = scan.amount;
     return [
       if (scan.screenshotUsed)
-        const InfoNote('This screenshot was already uploaded for another payment. Upload the receipt for this payment.', icon: CraftIcons.close, tone: Tone.error)
+        const InfoNote('This receipt was already uploaded for another payment. Upload the receipt for this payment.', icon: CraftIcons.close, tone: Tone.error)
       else if (found == null)
-        const InfoNote("We couldn't find the reference number on this screenshot. Type it from your receipt.", tone: Tone.warning)
+        const InfoNote("We couldn't find the reference number on this receipt. Type it from your receipt.", tone: Tone.warning)
       else if (scan.referenceUsed)
         InfoNote('Reference ${formatReference(found)} was already used for another payment.', icon: CraftIcons.close, tone: Tone.error)
       else
@@ -422,7 +422,7 @@ class _ProofSheetState extends State<_ProofSheet> {
         InfoNote('Amount ${Fmt.peso(amount)} matches the order.', icon: CraftIcons.check, tone: Tone.success),
       ] else if (amount == null) ...[
         const SizedBox(height: 8),
-        InfoNote("We couldn't read the amount on this screenshot. The seller will check that you paid ${Fmt.peso(widget.total)}.", tone: Tone.warning),
+        InfoNote("We couldn't read the amount on this receipt. The seller will check that you paid ${Fmt.peso(widget.total)}.", tone: Tone.warning),
       ],
     ];
   }
@@ -448,7 +448,7 @@ class _ProofSheetState extends State<_ProofSheet> {
                   right: 6,
                   child: RoundIconButton(
                     icon: CraftIcons.close,
-                    tooltip: 'Remove screenshot',
+                    tooltip: 'Remove receipt',
                     background: AppColors.white,
                     onPressed: () => setState(() {
                       _photo = null;
@@ -461,11 +461,11 @@ class _ProofSheetState extends State<_ProofSheet> {
                 ),
               ])
             else
-              DashedAddBox(label: 'Add the GCash or bank screenshot', onTap: _pick),
+              DashedAddBox(label: 'Add a screenshot or photo of the receipt', onTap: _pick),
             if (_photoError)
               Padding(
                 padding: const EdgeInsets.only(top: 6, left: 4),
-                child: Text('Add the receipt screenshot.', style: AppText.caption.copyWith(color: AppColors.brick)),
+                child: Text('Add a screenshot or photo of the receipt.', style: AppText.caption.copyWith(color: AppColors.brick)),
               ),
             if (notes.isNotEmpty) ...[const SizedBox(height: 10), ...notes],
             const SizedBox(height: 12),

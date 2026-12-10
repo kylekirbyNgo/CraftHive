@@ -37,7 +37,7 @@ class _ReportProblemScreenState extends ConsumerState<ReportProblemScreen> {
   }
 
   Future<void> _addPhoto() async {
-    final p = await ref.read(photoPickerProvider)(context);
+    final p = await ref.read(photoPickerProvider)(context, request: PhotoRequest.evidence);
     if (p != null) setState(() => _photos.add(p));
   }
 
@@ -158,7 +158,7 @@ class _DisputeCardState extends ConsumerState<DisputeCard> {
   bool _busy = false;
 
   Future<void> _addPhoto() async {
-    final p = await ref.read(photoPickerProvider)(context);
+    final p = await ref.read(photoPickerProvider)(context, request: PhotoRequest.evidence);
     if (p == null || !mounted) return;
     setState(() => _busy = true);
     await runWithMessage(context, () => ref.read(disputeActionsProvider).addEvidence(widget.dispute, [p]), success: 'Photo added to the report.');

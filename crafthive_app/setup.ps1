@@ -42,6 +42,20 @@ if ($text -notmatch 'android:host="open"') {
 "@
   $text = $text -replace '        </activity>', $share
 }
+# "Take a photo" opens the phone's camera app (image_picker). Android 11 and newer
+# only let CraftHive see that app when it is listed under <queries>.
+if ($text -notmatch "android.media.action.IMAGE_CAPTURE") {
+  if ($text -notmatch "</queries>") {
+    $text = $text -replace '</manifest>', "    <queries>`r`n    </queries>`r`n</manifest>"
+  }
+  $camera = @"
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE"/>
+        </intent>
+    </queries>
+"@
+  $text = $text -replace '    </queries>', $camera
+}
 Set-Content -Path $manifest -Value $text -NoNewline
 flutter pub get
 Write-Host "Done. Run: flutter run   (or: flutter build apk --release)"

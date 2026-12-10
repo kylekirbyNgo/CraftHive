@@ -46,5 +46,20 @@ link = '''            <intent-filter>
 open(p, 'w').write(s.replace('        </activity>', link + '        </activity>', 1))
 PY
 fi
+# "Take a photo" opens the phone's camera app (image_picker). Android 11 and newer
+# only let CraftHive see that app when it is listed under <queries>.
+if ! grep -q "android.media.action.IMAGE_CAPTURE" "$MANIFEST"; then
+  python3 - "$MANIFEST" <<'PY'
+import sys
+p = sys.argv[1]; s = open(p).read()
+if '</queries>' not in s:
+    s = s.replace('</manifest>', '    <queries>\n    </queries>\n</manifest>', 1)
+camera = '''        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE"/>
+        </intent>
+    </queries>'''
+open(p, 'w').write(s.replace('    </queries>', camera, 1))
+PY
+fi
 flutter pub get
 echo "Done. Run: flutter run   (or: flutter build apk --release)"

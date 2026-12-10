@@ -54,7 +54,7 @@ class _CustomOrderScreenState extends ConsumerState<CustomOrderScreen> {
   }
 
   Future<void> _addPhoto() async {
-    final photo = await pickOnePhoto(context);
+    final photo = await ref.read(photoPickerProvider)(context, request: PhotoRequest.reference);
     if (photo != null && mounted) setState(() => _photo = photo);
   }
 

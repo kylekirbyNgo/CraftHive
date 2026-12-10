@@ -95,7 +95,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   }
 
   Future<void> _sendPhoto(ChatThread t) async {
-    final photo = await pickOnePhoto(context);
+    final photo = await ref.read(photoPickerProvider)(context, request: PhotoRequest.chat);
     if (photo == null || !mounted) return;
     setState(() => _sendingPhoto = true);
     await runWithMessage(context, () => _chat.sendPhoto(t, photo));
@@ -276,7 +276,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             child: Row(children: [
               _sendingPhoto
                   ? const SizedBox(width: 42, height: 42, child: Padding(padding: EdgeInsets.all(11), child: CircularProgressIndicator(strokeWidth: 2.4, color: AppColors.moss)))
-                  : RoundIconButton(icon: CraftIcons.image, tooltip: 'Send a photo', size: 42, onPressed: () => _sendPhoto(t)),
+                  : RoundIconButton(icon: CraftIcons.camera, tooltip: 'Send a photo', size: 42, onPressed: () => _sendPhoto(t)),
               const SizedBox(width: 4),
               Expanded(
                 child: TextField(

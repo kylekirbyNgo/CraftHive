@@ -8,7 +8,8 @@ import 'order_repository.dart' show PickedImage, privateBucket;
 
 /// Verified Maker: the maker sends a government ID and portfolio photos, an
 /// admin approves or rejects, and the ID photo is deleted 30 days after the
-/// decision (database/06_verified_maker.sql, Data Privacy Act of 2012).
+/// decision (database/11_verified_maker.sql and 17_id_purge_automation.sql,
+/// Data Privacy Act of 2012).
 abstract class VerificationRepository {
   /// The signed-in maker's status.
   Future<MyVerification> loadMine();
@@ -34,7 +35,7 @@ Future<T> _run<T>(String what, Future<T> Function() call) => SupabaseAuthReposit
         debugPrint('CraftHive: $what failed: ${e.code} ${e.message}');
         if (e.code == 'P0001' || (e.code ?? '').startsWith('PT')) throw AppFailure(e.message);
         if (e.code == 'PGRST202' || e.code == '42883') {
-          throw const AppFailure('Verification is not set up on the server yet. Run database/06_verified_maker.sql in Supabase.');
+          throw const AppFailure('Verification is not set up on the server yet. Run database/11_verified_maker.sql in Supabase.');
         }
         rethrow;
       } on StorageException catch (e) {

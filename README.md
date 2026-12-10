@@ -5,7 +5,7 @@ CraftHive is an Android marketplace that connects local Filipino artisans with b
 | Folder | What is in it |
 | --- | --- |
 | `crafthive_app/` | The Flutter app. Start with `crafthive_app/README.md` (setup, screens, features). |
-| `database/` | PostgreSQL on Supabase. Run the files in number order (`01`–`16`) in the SQL Editor. Do not run `03_seed.sql` on the live project. |
+| `database/` | PostgreSQL on Supabase. Run the files in number order (`01`–`17`) in the SQL Editor. Do not run `03_seed.sql` on the live project. |
 | `supabase/functions/` | Edge Functions: the CraftHive REST API (`api`), `scan-receipt`, `firebase-bridge`, `username-login`, `admin-accounts`, `purge-private-files`. |
 | `firebase/` | Firestore and Realtime Database security rules. |
 | `API_GUIDE.md` | The CraftHive REST API: endpoints, deploying and testing (Postman collection in `supabase/functions/api/`). |

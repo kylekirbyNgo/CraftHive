@@ -113,7 +113,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   @override
   Widget build(BuildContext context) {
     final categories = ref.watch(categoriesProvider);
-    final results = searchProducts(ref.watch(catalogProvider), ref.watch(sellersProvider), _f, categories: categories);
+    final outcome = searchCatalog(ref.watch(catalogProvider), ref.watch(sellersProvider), _f, categories: categories);
+    final results = outcome.items;
     final title = _f.categoryId != null ? ref.watch(categoryProvider(_f.categoryId!)).name : 'Search';
     final recent = _q.text.trim().isEmpty ? ref.watch(recentSearchProvider) : const <String>[];
 
@@ -220,8 +221,16 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   }),
                 ),
               )
-            else
+            else ...[
+              if (outcome.closest)
+                const SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(Insets.screen, 0, Insets.screen, 10),
+                    child: InfoNote('No item matches every word you typed. These are the closest matches.'),
+                  ),
+                ),
               SliverToBoxAdapter(child: ProductGrid(products: results)),
+            ],
             const SliverToBoxAdapter(child: SizedBox(height: 32)),
           ]),
         ),

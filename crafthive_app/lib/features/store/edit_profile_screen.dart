@@ -46,7 +46,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   }
 
   Future<void> _changePhoto() async {
-    final photo = await pickOnePhoto(context, maxSide: 600);
+    final photo = await ref.read(photoPickerProvider)(context, request: PhotoRequest.profile);
     if (photo == null || !mounted) return;
     setState(() => _newPhoto = photo);
   }

@@ -220,7 +220,12 @@ class _AdminApplicationScreenState extends ConsumerState<AdminApplicationScreen>
                     ),
                   if (a.idImagePath != null && a.idPurgeDate != null) ...[
                     const SizedBox(height: 6),
-                    Text('Deleted automatically on ${Fmt.date(a.idPurgeDate!)}.', style: AppText.caption),
+                    Text(
+                      a.idPurgeDate!.isAfter(DateUtils.dateOnly(DateTime.now()))
+                          ? 'Deleted automatically on ${Fmt.date(a.idPurgeDate!)}.'
+                          : 'Due for deletion. It is removed in the next nightly clean-up.',
+                      style: AppText.caption,
+                    ),
                   ],
                   const SizedBox(height: 18),
                   Text('Work photos (${a.portfolio.length})', style: AppText.section),

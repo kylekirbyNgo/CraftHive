@@ -60,7 +60,7 @@ void main() {
       expect(ids(const SearchFilters(query: 'bouq')), containsAll(['p1', 'p3']));
       expect(ids(const SearchFilters(query: 'handcarved')), ['p2']);
       expect(ids(const SearchFilters(query: 'narra')), ['p2']);
-      expect(ids(const SearchFilters(query: 'bouquet for mom')), isEmpty);
+      expect(ids(const SearchFilters(query: 'bouquet for mom')), ['p1', 'p3']); // closest matches, see below
       expect(ids(const SearchFilters(query: 'a bouquet')), containsAll(['p1', 'p3']));
     });
 
@@ -70,6 +70,49 @@ void main() {
 
     test('unrelated words find nothing', () {
       expect(ids(const SearchFilters(query: 'laptop')), isEmpty);
+    });
+
+    test('TC-SR04 an extra word no listing has shows the closest matches, not nothing', () {
+      SearchOutcome run(String q) => searchCatalog(products, sellers, SearchFilters(query: q), today: today);
+      final r = run('bouquet for mom');
+      expect([for (final p in r.items) p.id], ['p1', 'p3']);
+      expect(r.closest, isTrue);
+      expect(run('sunflower bouquet').closest, isFalse); // every word matches p1
+      expect(run('laptop charger').items, isEmpty); // no word matches anything
+    });
+
+    test('TC-SR05 t-shirt, t shirt and tshirt all find shirts', () {
+      final shirts = [
+        _product('s1', 'Green Custom Shirt', 'cebu'),
+        _product('s2', 'BigForehead Shirts', 'cebu'),
+        _product('s3', 'Crochet Tote Bag', 'cebu'),
+      ];
+      List<String> found(String q) => [for (final p in searchProducts(shirts, sellers, SearchFilters(query: q))) p.id];
+      for (final q in ['t-shirt', 't shirt', 'tshirt', 'T-Shirts']) {
+        expect(found(q), unorderedEquals(['s1', 's2']), reason: q);
+      }
+    });
+
+    test('TC-SR06 plurals match the singular', () {
+      expect(Fuzzy.wordScore('candles', 'candle'), greaterThan(0.9));
+      expect(Fuzzy.wordScore('boxes', 'box'), greaterThan(0.9));
+      expect(Fuzzy.stem('glasses'), 'glass');
+      expect(Fuzzy.stem('roses'), 'rose');
+    });
+
+    test('TC-SR07 a word typed with a typo keeps its results while typing', () {
+      // Typing "boquet" letter by letter: "boqu" and "boque" used to show nothing.
+      for (final q in ['boqu', 'boque', 'boquet']) {
+        expect(ids(SearchFilters(query: q)), containsAll(['p1', 'p3']), reason: q);
+      }
+      expect(Fuzzy.prefixDistance('boqu', 'bouquet', max: 1), 1);
+      expect(ids(const SearchFilters(query: 'crochet t')), contains('p3')); // last word still being typed
+    });
+
+    test('TC-SR08 typos do not match little words or a wrong first letter', () {
+      expect(Fuzzy.wordScore('cand', 'and'), 0);
+      expect(Fuzzy.wordScore('wood', 'good'), 0);
+      expect(ids(const SearchFilters(query: 'wish')), isEmpty); // p3 says "with"
     });
   });
 
@@ -157,6 +200,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Hand-tied Sunflower Bouquet'), findsWidgets);
       expect(find.text('Graduation Bouquet'), findsNothing);
+    });
+
+    testWidgets('TC-SR03 an extra word shows the closest matches with a note', (tester) async {
+      await pumpApp(tester, auth: FakeAuthRepository(signedIn: true));
+      await tester.tap(find.text('Flowers').first);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, 'sunflwer boquet for mom');
+      await tester.pumpAndSettle();
+      expect(find.text('Hand-tied Sunflower Bouquet'), findsWidgets);
+      expect(find.textContaining('closest matches'), findsOneWidget);
     });
 
     testWidgets('TC-SR02 distance and delivery filters start from the profile city', (tester) async {

@@ -10,6 +10,7 @@ import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../shared/widgets/common.dart';
 import '../../shared/widgets/craft_icon.dart';
+import '../../shared/widgets/photo_picker.dart';
 import 'open_store_form.dart';
 
 /// Screen 11 – New listing (Sell) and Edit listing: up to 5 photos, title,
@@ -26,7 +27,6 @@ class NewListingScreen extends ConsumerStatefulWidget {
 enum _Saving { none, publish, draft, archive }
 
 const _maxPhotos = 5;
-const _maxPhotoBytes = 5 * 1024 * 1024; // product-images bucket limit
 
 class _NewListingScreenState extends ConsumerState<NewListingScreen> {
   final _form = GlobalKey<FormState>();
@@ -93,40 +93,40 @@ class _NewListingScreenState extends ConsumerState<NewListingScreen> {
   Future<void> _addPhotos() async {
     final left = _maxPhotos - _photos.length;
     if (left <= 0) return;
-    final source = await showModalBottomSheet<ImageSource>(
-      context: context,
-      builder: (ctx) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(
-            leading: const CraftIcon(CraftIcons.image, size: 22, color: AppColors.darkCocoa),
-            title: Text('Choose from gallery', style: AppText.bodyStrong),
-            subtitle: Text('Up to $left more', style: AppText.caption),
-            onTap: () => Navigator.pop(ctx, ImageSource.gallery),
-          ),
-          ListTile(
-            leading: const CraftIcon(CraftIcons.camera, size: 22, color: AppColors.darkCocoa),
-            title: Text('Take a photo', style: AppText.bodyStrong),
-            onTap: () => Navigator.pop(ctx, ImageSource.camera),
-          ),
-          const SizedBox(height: 8),
-        ]),
-      ),
-    );
-    if (source == null) return;
+    const request = PhotoRequest.listing;
+    final source = await choosePhotoSource(context, request, gallerySubtitle: 'Up to $left more');
+    if (source == null || !mounted) return;
+    if (source == PhotoSource.recovered) {
+      final p = takeRecoveredPhoto();
+      if (p != null) {
+        setState(() {
+          _photos.add(ListingPhoto.picked(bytes: p.bytes, fileName: p.fileName));
+          _photoError = false;
+        });
+      }
+      return;
+    }
 
     // The picker resizes and compresses, so uploads stay small.
+    final camera = source == PhotoSource.camera;
     final picker = ImagePicker();
     List<XFile> files;
     try {
-      if (source == ImageSource.camera || left == 1) {
-        final f = await picker.pickImage(source: source, maxWidth: 1600, maxHeight: 1600, imageQuality: 82);
+      if (camera || left == 1) {
+        final f = await picker.pickImage(
+          source: camera ? ImageSource.camera : ImageSource.gallery,
+          preferredCameraDevice: CameraDevice.rear,
+          maxWidth: request.maxSide,
+          maxHeight: request.maxSide,
+          imageQuality: request.quality,
+        );
         files = f == null ? const [] : [f];
       } else {
-        files = await picker.pickMultiImage(maxWidth: 1600, maxHeight: 1600, imageQuality: 82, limit: left);
+        files = await picker.pickMultiImage(maxWidth: request.maxSide, maxHeight: request.maxSide, imageQuality: request.quality, limit: left);
       }
     } catch (e) {
-      debugPrint('CraftHive listing: photo picker failed: $e');
-      if (mounted) showMessage(context, "We couldn't open your photos. Allow CraftHive to use the camera and photos, then try again.");
+      debugPrint('CraftHive listing: photo picker failed (${source.name}): $e');
+      if (mounted) showMessage(context, photoPickerError(e, camera: camera));
       return;
     }
 
@@ -134,7 +134,7 @@ class _NewListingScreenState extends ConsumerState<NewListingScreen> {
     var tooBig = 0;
     for (final f in files.take(left)) {
       final bytes = await f.readAsBytes();
-      if (bytes.lengthInBytes > _maxPhotoBytes) {
+      if (bytes.lengthInBytes > maxPhotoBytes) {
         tooBig++;
         continue;
       }

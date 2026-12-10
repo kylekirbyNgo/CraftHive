@@ -19,7 +19,7 @@ final _png = Uint8List.fromList(const [
   0x1F, 0x00, 0x05, 0x00, 0x01, 0xFF, 0x89, 0x99, 0x3D, 0x1D, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
 ]);
 
-final _picker = photoPickerProvider.overrideWithValue((_) async => PickedImage(bytes: _png, fileName: 'photo.png'));
+final _picker = photoPickerProvider.overrideWithValue((_, {request = PhotoRequest.general}) async => PickedImage(bytes: _png, fileName: 'photo.png'));
 
 /// Scrolls the screen's list until [text] is built, then taps it.
 Future<void> _tap(WidgetTester tester, String text) async {

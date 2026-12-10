@@ -1,3 +1,5 @@
+import 'dart:async' show unawaited;
+
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,6 +13,7 @@ import 'core/router/app_router.dart';
 import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
 import 'shared/sharing.dart';
+import 'shared/widgets/photo_picker.dart';
 import 'shared/widgets/realtime_scope.dart';
 
 Future<void> main() async {
@@ -36,6 +39,9 @@ Future<void> main() async {
       debugPrint('Firebase did not start: $e');
     }
   }
+  // A photo taken while Android closed CraftHive (camera open, low memory) is
+  // offered again the next time the user adds a photo.
+  unawaited(recoverLostPhoto());
   // Plus Jakarta Sans is downloaded once by google_fonts and cached on the phone.
   GoogleFonts.config.allowRuntimeFetching = true;
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(

@@ -31,12 +31,12 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
   bool _tried = false;
 
   Future<void> _pickId() async {
-    final p = await ref.read(photoPickerProvider)(context);
+    final p = await ref.read(photoPickerProvider)(context, request: PhotoRequest.idCard);
     if (p != null) setState(() => _id = p);
   }
 
   Future<void> _addWork() async {
-    final p = await ref.read(photoPickerProvider)(context);
+    final p = await ref.read(photoPickerProvider)(context, request: PhotoRequest.work);
     if (p != null) setState(() => _portfolio.add(p));
   }
 
@@ -227,6 +227,9 @@ class _PrivacyNote extends StatelessWidget {
     final String text;
     if (purge != null && !purge.isAfter(today) && !v.idOnFile) {
       text = 'Your ID photo was deleted on ${Fmt.date(purge)}, $idRetentionDays days after the review, as the Data Privacy Act requires.';
+    } else if (purge != null && !purge.isAfter(today)) {
+      // Past the date but the nightly clean-up has not run yet.
+      text = 'Your ID photo is due for deletion and will be removed in the next nightly clean-up. Only CraftHive admins can see it until then.';
     } else if (purge != null) {
       text = 'Your ID photo will be deleted on ${Fmt.date(purge)}, $idRetentionDays days after the review. Only CraftHive admins can see it.';
     } else {
